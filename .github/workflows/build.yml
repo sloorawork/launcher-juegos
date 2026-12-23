@@ -1,0 +1,57 @@
+# Compila LauncherJuegos.exe en GitHub (gratis) y publica las versiones.
+#
+#  - Cada vez que subes cambios: compila y deja el .exe en la pestana "Actions" (para probar).
+#  - Cuando creas un "Release" con una etiqueta que empieza por v (v1.1.0):
+#        * pone ese numero de version dentro del programa,
+#        * adjunta LauncherJuegos.exe (lo que descarga el boton "Actualizar")
+#          y LauncherJuegos.zip (para quien lo instala por primera vez).
+#  - Si la etiqueta lleva un guion (v1.2.0-beta.1) se publica como BETA:
+#    solo la reciben quienes activen "Recibir versiones beta".
+name: Compilar y publicar
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Poner el numero de version de la etiqueta dentro del programa
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $t = Get-Content launcher.py -Raw
+          $t = $t -replace 'APP_VERSION = "[^"]*"', ('APP_VERSION = "' + $v + '"')
+          Set-Content launcher.py -Value $t -NoNewline -Encoding utf8
+
+      - run: pyinstaller --noconfirm --clean --onefile --windowed --name LauncherJuegos --icon icono.ico --add-data "web;web" launcher.py
+
+      - name: Preparar la carpeta lista para entregar
+        run: |
+          New-Item -ItemType Directory -Force release\Juegos, release\Caratulas, release\Videos | Out-Null
+          Copy-Item dist\LauncherJuegos.exe release\
+          Copy-Item Juegos\LEEME.txt release\Juegos\
+          "Pon aqui las caratulas (.jpg, .png) con el mismo nombre que el acceso directo." | Set-Content release\Caratulas\LEEME.txt
+          "Pon aqui los videos (.mp4) con el mismo nombre que el acceso directo." | Set-Content release\Videos\LEEME.txt
+          Compress-Archive -Path release\* -DestinationPath LauncherJuegos.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LauncherJuegos
+          path: release
+
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/LauncherJuegos.exe
+            LauncherJuegos.zip
+          prerelease: ${{ contains(github.ref_name, '-') }}
