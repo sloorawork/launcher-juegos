@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mis Juegos</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="topbar">
+  <h1 id="title">Mis Juegos</h1>
+  <input id="search" type="search" placeholder="Buscar juego…" autocomplete="off">
+  <div class="tabs">
+    <button class="tab active" data-filter="all">Todos</button>
+    <button class="tab" data-filter="fav">★ Favoritos</button>
+  </div>
+  <label class="sortwrap">Ordenar
+    <select id="sort" aria-label="Ordenar juegos">
+      <option value="name">Nombre (A–Z)</option>
+      <option value="last_played">Último jugado</option>
+      <option value="favorites">Favoritos primero</option>
+    </select>
+  </label>
+  <div class="spacer"></div>
+  <button id="btnUpdate" hidden>⬆ Actualizar</button>
+  <button class="icon" id="btnFolder" title="Abrir carpeta de juegos">📁</button>
+  <button class="icon" id="btnReload" title="Recargar lista">⟳</button>
+  <button class="icon" id="btnSettings" title="Ajustes">⚙</button>
+</header>
+
+<main>
+  <div id="grid"></div>
+  <div id="empty" hidden></div>
+</main>
+
+<div id="toast" hidden></div>
+
+<div id="modal" class="modal" hidden>
+  <div class="panel">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div id="hints">
+  <span><b>A</b> Abrir</span><span><b>B</b> Atrás</span><span><b>X</b> Favorito</span>
+  <span><b>Y</b> Buscar</span><span><b>LB/RB</b> Filtro</span><span><b>Start</b> Ajustes</span>
+</div>
+
+<script src="app.js"></script>
+<script src="mando.js"></script>
+</body>
+</html>

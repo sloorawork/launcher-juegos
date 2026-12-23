@@ -1,0 +1,101 @@
+GUIA: PUBLICAR VERSIONES Y ACTUALIZAR CON EL BOTON
+===================================================
+Hazlo desde el computador, con calma. Es una sola vez; despues es muy rapido.
+
+Idea general: subes el proyecto a GitHub (una "carpeta en internet" gratuita).
+GitHub compila el .exe solo y lo guarda como una "version". El boton
+"Actualizar" del programa le pregunta a GitHub si hay una version mas nueva.
+
+
+PARTE 1 y 2 - YA ESTAN HECHAS
+-------------------------------
+Tu repositorio es  sloorawork/launcher-juegos  y ya esta escrito dentro de
+launcher.py (linea GITHUB_REPO). No tienes que tocar nada.
+
+Solo comprueba UNA cosa: que el repositorio sea PUBLICO. Abre
+https://github.com/sloorawork/launcher-juegos  en una ventana de incognito
+(o sin iniciar sesion). Si lo ves, es publico. Si dice "404", entra a tu
+repositorio -> Settings -> abajo "Danger Zone" -> "Change visibility" -> Public.
+
+
+PARTE 3 - SUBIR EL PROYECTO
+----------------------------
+1. En tu repositorio pulsa "uploading an existing file"
+   (o "Add file" -> "Upload files").
+2. Arrastra DENTRO de esa ventana estas cosas de tu carpeta LauncherJuegos:
+       launcher.py
+       requirements.txt
+       icono.ico
+       LauncherJuegos.spec
+       README.md
+       GUIA_ACTUALIZACIONES.txt
+       Compilar.bat
+       Ejecutar desde codigo.bat
+       la carpeta  web
+       la carpeta  Juegos  (solo trae el archivo LEEME.txt)
+       la carpeta  .github   <- es una carpeta OCULTA. En el Explorador de
+                                Windows: pestana "Ver" -> marca "Elementos ocultos".
+   NO subas:  release, dist, build, config.json, Caratulas, Videos
+   (son tuyos: tus juegos, tu configuracion y archivos pesados).
+3. Abajo pulsa "Commit changes". Listo.
+4. Pulsa la pestana "Actions": veras una compilacion en marcha (2 a 5 minutos).
+   Cuando salga con una palomita verde, todo esta bien.
+
+
+PARTE 4 - PUBLICAR UNA VERSION
+-------------------------------
+Version normal (estable)
+  1. En tu repositorio pulsa "Releases" (columna derecha) -> "Create a new release".
+  2. En "Choose a tag" escribe  v1.1.0  y pulsa "Create new tag: v1.1.0 on publish".
+  3. En "Release title" pon un titulo (ej. "Version 1.1.0").
+  4. En la descripcion escribe las novedades: se las muestra el programa a
+     tus amigos cuando les ofrece actualizar.
+  5. Pulsa "Publish release".
+  6. Espera 3 a 5 minutos (pestana "Actions"). GitHub compila y agrega solo,
+     dentro de esa version, los archivos  LauncherJuegos.exe  y  LauncherJuegos.zip.
+
+Version BETA (de prueba, con posibles errores)
+  Igual que arriba, pero el nombre de la etiqueta lleva un guion:
+       v1.2.0-beta.1      (la siguiente: v1.2.0-beta.2, etc.)
+  Asi se publica como beta y SOLO la reciben quienes activen
+  "Recibir versiones beta" en Ajustes.
+
+Reglas del numero de version:
+  - Siempre mas alto que el anterior: v1.0.0 -> v1.1.0 -> v1.2.0 ...
+  - La beta v1.2.0-beta.1 es "menor" que la v1.2.0 final: quien tenga la beta
+    recibira la final cuando la publiques.
+
+
+PARTE 5 - COMO LO USA TU AMIGO
+-------------------------------
+- Primera vez: le mandas el archivo  LauncherJuegos.zip  (lo descargas de la
+  version, en "Assets"). Lo descomprime, doble clic en LauncherJuegos.exe y listo.
+  Si Windows muestra el aviso azul: "Mas informacion" -> "Ejecutar de todas formas".
+- Despues: cuando publiques una version nueva, al abrir el programa le aparece
+  el boton "Actualizar" arriba a la derecha. Lo pulsa, se descarga y el
+  programa se reinicia solo. Sus juegos, caratulas, videos y ajustes
+  no se tocan.
+- Tambien puede ir a Ajustes -> "Buscar actualizaciones".
+
+
+PARA PROBAR EL BOTON POR PRIMERA VEZ
+-------------------------------------
+1. Haz la parte 3. Compila en tu PC con Compilar.bat (queda como 1.0.0)
+   y usa ESE .exe (tu y tu amigo).
+2. Publica una version v1.1.0 (Parte 4).
+3. Abre tu .exe 1.0.0: despues de unos segundos aparece "Actualizar". Pruebalo.
+
+Si algo no te sale, cuentame que ves en pantalla y te digo que pulsar.
+
+
+CONTROL CON MANDO (version 1.1.0)
+----------------------------------
+Conecta un mando (Xbox, PlayStation, Switch Pro...) y pulsa cualquier boton:
+aparece la seleccion azul y una barra de ayuda abajo. "A" es el boton de abajo.
+   Cruceta o palanca izquierda ... moverse (arriba del todo: barra superior)
+   A ... abrir el juego / aceptar        B ... atras (borra la busqueda, vuelve a Todos)
+   X ... favorito                        Y ... buscar (teclado en pantalla)
+   LB / RB ... cambiar entre Todos y Favoritos      Start ... Ajustes
+En las ventanas (Ajustes, Editar, Actualizar): cruceta para moverte, izquierda/derecha
+cambian los deslizadores, A acepta y B cancela.
+El mando solo responde cuando el launcher esta al frente (no mientras juegas).

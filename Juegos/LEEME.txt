@@ -1,0 +1,12 @@
+Carpeta Juegos: pon aqui solo los accesos directos (.lnk, .url, .exe, .bat).
+
+Las caratulas van en la carpeta "Caratulas" y los videos en la carpeta "Videos"
+(las dos estan junto al programa), con el MISMO NOMBRE que el acceso directo.
+
+Ejemplo:
+  Juegos\Celeste.lnk
+  Caratulas\Celeste.jpg
+  Videos\Celeste.mp4
+
+Tambien puedes cambiar la caratula o el video desde el programa:
+boton de los 3 puntos de cada juego.
