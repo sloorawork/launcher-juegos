@@ -186,9 +186,10 @@ function makeCard(g) {
 }
 
 async function play(g) {
+  const gamepad = !!window.gpLaunching;   // true si se abrio con el mando
   try {
     toast("Abriendo " + g.name + "…");
-    await api("/api/launch", { id: g.id });
+    await api("/api/launch", { id: g.id, gamepad });
     if (S.config.close_on_launch) document.body.innerHTML = "<p style='padding:40px'>Juego iniciado. Ya puedes cerrar esta ventana.</p>";
     else setTimeout(() => load().catch(() => {}), 800); // refresca "ultimo jugado"
   } catch (e) { toast("No se pudo abrir: " + e.message, 4000); }

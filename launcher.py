@@ -54,7 +54,7 @@ DEFAULTS = {
 }
 
 lock = threading.Lock()
-state = {"port": 0, "last_ping": 0.0, "seen_ping": False}
+state = {"port": 0, "last_ping": 0.0, "seen_ping": False, "window": None}
 
 
 # ---------------------------------------------------------------- config
@@ -229,9 +229,33 @@ def safe_path(cfg, rel):
 
 
 # ---------------------------------------------------------------- acciones
+def allow_foreground():
+    """Permite que el juego que se va a abrir pase al frente (Windows)."""
+    try:
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)   # -1 = cualquier programa
+    except Exception:
+        pass
+
+
+def minimize_soon(delay=2.0):
+    """Minimiza la ventana del launcher un momento despues de abrir un juego."""
+    window = state["window"]
+    if window is None:          # modo navegador: no hay ventana propia que minimizar
+        return
+
+    def run():
+        try:
+            window.minimize()
+        except Exception:
+            pass
+    threading.Timer(delay, run).start()
+
+
 def launch(path):
     d = os.path.dirname(path)
     if os.name == "nt":
+        allow_foreground()
         try:
             os.startfile(path, cwd=d)
         except TypeError:
@@ -600,7 +624,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"ok": True})
 
         if u.path == "/api/launch":
-            gid = self.read_json().get("id", "")
+            body = self.read_json()
+            gid = body.get("id", "")
             p = safe_path(cfg, gid)
             if not p:
                 return self.err(404, "not found")
@@ -612,6 +637,8 @@ class Handler(BaseHTTPRequestHandler):
             save_config(cfg)
             if cfg.get("close_on_launch"):
                 quit_soon(1.5)
+            elif body.get("gamepad"):
+                minimize_soon()
             return self.json({"ok": True})
 
         if u.path == "/api/open_folder":
@@ -733,7 +760,7 @@ def main():
     if webview is not None:
         # Ventana propia: el servidor va en un hilo y la ventana en el principal.
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        webview.create_window(
+        state["window"] = webview.create_window(
             cfg.get("title") or "Mis Juegos", url,
             width=1280, height=800, min_size=(820, 520),
             fullscreen=bool(cfg.get("fullscreen")),

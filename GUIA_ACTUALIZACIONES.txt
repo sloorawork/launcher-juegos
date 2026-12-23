@@ -99,3 +99,4 @@ aparece la seleccion azul y una barra de ayuda abajo. "A" es el boton de abajo.
 En las ventanas (Ajustes, Editar, Actualizar): cruceta para moverte, izquierda/derecha
 cambian los deslizadores, A acepta y B cancela.
 El mando solo responde cuando el launcher esta al frente (no mientras juegas).
+Al abrir un juego con el mando, el launcher se minimiza solo a los 2 segundos.

@@ -171,7 +171,11 @@ function gpAccept() {
     return el.click();
   }
   const slot = gpCurrentSlot();
-  if (slot) slot.firstElementChild.click();               // abre el juego
+  if (slot) {
+    window.gpLaunching = true;                            // avisa que se abre con el mando
+    slot.firstElementChild.click();                       // abre el juego
+    window.gpLaunching = false;
+  }
 }
 function gpBack() {
   if (S.search) return gpSetSearch("");
