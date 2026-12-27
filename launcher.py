@@ -207,6 +207,7 @@ def scan_games(cfg):
     meta = cfg.get("games", {})
     cache = {}
     result = []
+    history = steam_history()
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         launchers = [f for f in files if os.path.splitext(f)[1].lower() in LAUNCH_EXT]
@@ -224,7 +225,11 @@ def scan_games(cfg):
                     return int(os.path.getmtime(path)) if path else 0
                 except OSError:
                     return 0
+            appid = shortcut_appid(lp)
+            played = history.get(appid)
             result.append({
+                "steam_last": played[0] if played else 0,
+                "minutes": played[1] if played else None,     # None = no se sabe
                 "id": rel,
                 "name": m.get("name") or (os.path.basename(dirpath) if alone else stem),
                 "cover": bool(cover), "cover_v": mt(cover),
@@ -627,6 +632,59 @@ def steam_games(root):
     return found
 
 
+def parse_vdf(text):
+    """Formato de Steam -> diccionarios anidados (claves en minusculas)."""
+    root, key = {}, None
+    stack = [root]
+    for quoted, brace in re.findall(r'"((?:[^"\\]|\\.)*)"|([{}])', text):
+        if brace == "{":
+            child = stack[-1].setdefault(key or "", {})
+            stack.append(child if isinstance(child, dict) else {})
+            key = None
+        elif brace == "}":
+            if len(stack) > 1:
+                stack.pop()
+        elif key is None:
+            key = quoted.lower()
+        else:
+            stack[-1][key] = quoted
+            key = None
+    return root
+
+
+history_cache = {"stamp": None, "apps": {}}
+
+
+def steam_history():
+    """{appid: (ultima_vez, minutos_jugados)} de la ultima cuenta de Steam usada en este PC."""
+    try:
+        root = steam_root()
+        base = os.path.join(root, "userdata")
+        files = [os.path.join(base, u, "config", "localconfig.vdf") for u in os.listdir(base)]
+        path = max((f for f in files if os.path.isfile(f)), key=os.path.getmtime)
+        stamp = (path, os.path.getmtime(path), os.path.getsize(path))
+        if stamp != history_cache["stamp"]:
+            node = parse_vdf(read_text(path))
+            for k in ("userlocalconfigstore", "software", "valve", "steam", "apps"):
+                node = node.get(k, {})
+            apps = {}
+            for appid, data in node.items():
+                if isinstance(data, dict):
+                    last, mins = str(data.get("lastplayed", "")), str(data.get("playtime", ""))
+                    apps[appid] = (int(last) if last.isdigit() else 0, int(mins) if mins.isdigit() else 0)
+            history_cache.update(stamp=stamp, apps=apps)
+        return history_cache["apps"]
+    except Exception:                    # sin Steam o sin datos: no cambia nada
+        return {}
+
+
+def shortcut_appid(path):
+    if not path.lower().endswith(".url"):
+        return None
+    m = re.search(r"steam://(?:rungameid|run)/(\d+)", read_text(path))
+    return m.group(1) if m else None
+
+
 def steam_details(appid):
     d = http_json("https://store.steampowered.com/api/appdetails", {"appids": appid, "l": "spanish"})
     return d.get(str(appid), {}).get("data", {})
@@ -661,10 +719,9 @@ def existing_games(cfg):
     ids, names = {}, {}
     for g in games:
         names[simple_name(g["name"])] = g["id"]
-        if g["id"].lower().endswith(".url"):
-            m = re.search(r"steam://(?:rungameid|run)/(\d+)", read_text(os.path.join(root, g["id"])))
-            if m:
-                ids[m.group(1)] = g["id"]
+        appid = shortcut_appid(os.path.join(root, g["id"]))
+        if appid:
+            ids[appid] = g["id"]
     return ids, names
 
 

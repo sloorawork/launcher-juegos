@@ -116,12 +116,16 @@ $("#category").addEventListener("change", (e) => { S.category = e.target.value; 
 $("#btnClear").addEventListener("click", () => { clearFilters(); $("#search").focus(); });
 
 /* ---------- "Prueba este juego" ---------- */
-// Candidatos: los que nunca se han abierto. Si ya abriste todos (o quedan menos de 3),
-// se completa con los que llevan mas tiempo sin abrirse.
+// Candidatos: los que nunca has jugado (ni desde el launcher ni en Steam). Si quedan menos de 3,
+// se completa con los de Steam con menos horas y despues con los que llevan mas tiempo sin abrirse.
 function pickPool() {
-  const list = S.games.filter((g) => !g.hidden).sort((a, b) => a.last_played - b.last_played);
-  const never = list.filter((g) => !g.last_played).length;
-  return list.slice(0, Math.max(never, Math.min(3, list.length - 1)));
+  const played = (g) => g.last_played || g.steam_last || g.minutes > 0;
+  const games = S.games.filter((g) => !g.hidden);
+  const never = games.filter((g) => !played(g));
+  const rest = games.filter(played).sort((a, b) =>
+    (a.minutes ?? Infinity) - (b.minutes ?? Infinity) || a.last_played - b.last_played);
+  const extra = Math.max(0, Math.min(3, games.length - 1) - never.length);
+  return never.concat(rest.slice(0, extra));
 }
 
 function renderPick(another) {
