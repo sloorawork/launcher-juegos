@@ -43,6 +43,19 @@ async function load() {
   S.games = d.games; S.folder = d.folder;
   applyTheme(S.config);
   render();
+  if (d.searching) waitDescriptions();
+}
+
+// Mientras se buscan descripciones, las va poniendo sin redibujar las caratulas.
+function waitDescriptions() {
+  clearTimeout(waitDescriptions.t);
+  waitDescriptions.t = setTimeout(async () => {
+    const d = await api("/api/games").catch(() => null);
+    if (!d) return;
+    d.games.forEach((n) => { const g = S.games.find((x) => x.id === n.id); if (g) g.description = n.description; });
+    renderPick();
+    if (d.searching) waitDescriptions();
+  }, 3000);
 }
 
 function applyTheme(c) {
@@ -441,6 +454,7 @@ const SETTINGS = [
   { key: "video_muted", label: "Video sin sonido", type: "checkbox" },
   { key: "video_volume", label: "Volumen del video", type: "range", min: 0, max: 1, step: 0.05 },
   { sep: true },
+  { key: "auto_descriptions", label: "Buscar descripciones solo", type: "checkbox", note: "Busca en Steam y Wikipedia por el nombre de cada juego. Lo que tú escribas no se reemplaza." },
   { key: "show_pick", label: "Mostrar «Prueba este juego»", type: "checkbox" },
   { key: "close_on_launch", label: "Cerrar launcher al abrir un juego", type: "checkbox" },
   { key: "fullscreen", label: "Iniciar en pantalla completa", type: "checkbox", note: "Se aplica al reiniciar el launcher." },
@@ -547,7 +561,7 @@ const RESET = (d) => ({
   theme: { background: "#0f1115" },
   card_width: 220, card_height: 330, card_ratio: "2/3", gap: 18, radius: 12,
   video_delay_ms: 300, video_muted: true, video_volume: 0.5,
-  show_pick: true, close_on_launch: false, fullscreen: false, update_beta: false,
+  auto_descriptions: true, show_pick: true, close_on_launch: false, fullscreen: false, update_beta: false,
 });
 
 /* ---------- barra superior ---------- */

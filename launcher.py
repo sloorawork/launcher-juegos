@@ -4,9 +4,9 @@ Launcher de Juegos - servidor local + interfaz web.
 Solo usa la libreria estandar de Python (no hay que instalar nada extra).
 """
 import os, sys, re, json, time, shutil, hashlib, threading, mimetypes, subprocess, webbrowser, socket
-import urllib.request, urllib.error
+import urllib.request, urllib.error, unicodedata, html
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, urlencode
 
 if getattr(sys, "frozen", False):          # ejecutando como .exe
     BASE = os.path.dirname(sys.executable)  # junto al .exe: config.json y Juegos/
@@ -47,6 +47,7 @@ DEFAULTS = {
     "video_volume": 0.5,
     "sort": "name",          # name | last_played | favorites
     "close_on_launch": False,
+    "auto_descriptions": True,   # buscarlas en Steam y Wikipedia
     "show_pick": True,       # seccion "Prueba este juego"
     "window_mode": "native",
     "fullscreen": False,
@@ -232,7 +233,7 @@ def scan_games(cfg):
                 "hidden": bool(m.get("hidden")),
                 "category": m.get("category", ""),
                 "tags": m.get("tags", []),
-                "description": m.get("description", ""),
+                "description": m.get("description") or m.get("auto_description", ""),   # manda la tuya
                 "last_played": m.get("last_played", 0),
             })
     return root, result
@@ -482,6 +483,98 @@ def apply_update():
     quit_soon(0.8)
 
 
+# ---------------------------------------------------------------- descripciones automaticas
+RETRY_SECONDS = 7 * 86400          # si un juego no se encontro, se vuelve a probar en una semana
+searching = threading.Lock()
+
+
+def simple_name(text):
+    """'DREDGE(TM)' y 'Dredge' -> 'dredge'. Quita acentos, signos y lo que va entre parentesis."""
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", str(text)).replace("\u2122", " ").replace("\u00ae", " ")
+    t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.findall(r"[a-z0-9]+", t))
+
+
+def shorten(text, limit=200):
+    t = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", str(text))).split())
+    if len(t) <= limit:
+        return t
+    cut = t[:limit - 1]
+    end = cut.rfind(". ")
+    return cut[:end + 1] if end > 60 else cut.rsplit(" ", 1)[0] + "\u2026"
+
+
+def http_json(url, params):
+    req = urllib.request.Request(url + "?" + urlencode(params), headers={"User-Agent": "LauncherJuegos/" + APP_VERSION})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def steam_description(name):
+    found = http_json("https://store.steampowered.com/api/storesearch/", {"term": name, "l": "spanish", "cc": "cl"})
+    for item in found.get("items", []):
+        if simple_name(item.get("name")) == simple_name(name):   # solo el mismo nombre, para no equivocarse
+            d = http_json("https://store.steampowered.com/api/appdetails", {"appids": item["id"], "l": "spanish"})
+            return shorten(d.get(str(item["id"]), {}).get("data", {}).get("short_description", ""))
+    return ""
+
+
+def wiki_description(name):
+    found = http_json("https://es.wikipedia.org/w/api.php", {
+        "action": "query", "format": "json", "generator": "search", "gsrsearch": name + " videojuego",
+        "gsrlimit": 5, "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": "max"})
+    pages = found.get("query", {}).get("pages", {}).values()
+    for page in sorted(pages, key=lambda p: p.get("index", 99)):
+        text = page.get("extract", "")
+        if simple_name(page.get("title")) == simple_name(name) and "juego" in text.lower():
+            return shorten(text)
+    return ""
+
+
+def pending_descriptions(cfg, games):
+    if not cfg.get("auto_descriptions", True):
+        return []
+    out = []
+    for g in games:
+        m = cfg.get("games", {}).get(g["id"], {})
+        if m.get("description") or g["hidden"]:
+            continue
+        same = m.get("searched_name") == g["name"]          # si cambias el nombre, se busca de nuevo
+        if same and (m.get("auto_description") or time.time() - m.get("searched_at", 0) < RETRY_SECONDS):
+            continue
+        out.append((g["id"], g["name"]))
+    return out
+
+
+def fill_descriptions(pending):
+    try:
+        for gid, name in pending:
+            text, failed = "", False
+            for source in (steam_description, wiki_description):
+                try:
+                    text = source(name)
+                except Exception:
+                    failed = True
+                if text:
+                    break
+            if failed and not text:
+                continue                    # sin internet o sitio caido: se reintenta mas tarde
+            cfg = load_config()
+            m = cfg.setdefault("games", {}).setdefault(gid, {})
+            m.update(auto_description=text, searched_name=name, searched_at=int(time.time()))
+            save_config(cfg)
+    finally:
+        searching.release()
+
+
+def start_descriptions(cfg, games):
+    """Busca en segundo plano. Devuelve True mientras haya una busqueda en marcha."""
+    pending = pending_descriptions(cfg, games)
+    if pending and searching.acquire(blocking=False):
+        threading.Thread(target=fill_descriptions, args=(pending,), daemon=True).start()
+    return searching.locked()
+
+
 # ---------------------------------------------------------------- servidor
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -595,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({k: update[k] for k in ("state", "progress", "error")})
         if u.path == "/api/games":
             root, games = scan_games(cfg)
-            return self.json({"folder": root, "games": games})
+            return self.json({"folder": root, "games": games, "searching": start_descriptions(cfg, games)})
         if u.path == "/media":
             p = safe_path(cfg, q.get("id", ""))
             kind = q.get("kind")
