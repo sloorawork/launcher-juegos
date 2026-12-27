@@ -47,6 +47,7 @@ DEFAULTS = {
     "video_volume": 0.5,
     "sort": "name",          # name | last_played | favorites
     "close_on_launch": False,
+    "show_pick": True,       # seccion "Prueba este juego"
     "window_mode": "native",
     "fullscreen": False,
     "update_beta": False,    # recibir versiones beta al buscar actualizaciones
@@ -231,6 +232,7 @@ def scan_games(cfg):
                 "hidden": bool(m.get("hidden")),
                 "category": m.get("category", ""),
                 "tags": m.get("tags", []),
+                "description": m.get("description", ""),
                 "last_played": m.get("last_played", 0),
             })
     return root, result
@@ -638,7 +640,9 @@ class Handler(BaseHTTPRequestHandler):
                 m["category"] = ", ".join(clean_tags(str(d["category"] or "").split(",")))
             if "tags" in d:
                 m["tags"] = clean_tags(d["tags"])
-            for k in ("category", "tags"):
+            if "description" in d:
+                m["description"] = " ".join(str(d["description"] or "").split())[:200]
+            for k in ("category", "tags", "description"):
                 if not m.get(k):
                     m.pop(k, None)
             if not m.get("name"):

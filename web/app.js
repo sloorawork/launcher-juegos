@@ -102,6 +102,42 @@ function clearFilters() {
 $("#category").addEventListener("change", (e) => { S.category = e.target.value; render(); });
 $("#btnClear").addEventListener("click", () => { clearFilters(); $("#search").focus(); });
 
+/* ---------- "Prueba este juego" ---------- */
+// Candidatos: los que nunca se han abierto. Si ya abriste todos (o quedan menos de 3),
+// se completa con los que llevan mas tiempo sin abrirse.
+function pickPool() {
+  const list = S.games.filter((g) => !g.hidden).sort((a, b) => a.last_played - b.last_played);
+  const never = list.filter((g) => !g.last_played).length;
+  return list.slice(0, Math.max(never, Math.min(3, list.length - 1)));
+}
+
+function renderPick(another) {
+  const pool = pickPool();
+  const filtering = S.search.trim() || S.filter !== "all" || S.category || S.tags.size;
+  $("#pick").hidden = S.config.show_pick === false || !!filtering || !pool.length;
+  $("#libHead").hidden = $("#pick").hidden;
+  if (!pool.length) return;
+  let g = pool.find((x) => x.id === S.pickId);
+  if (!g || another) {
+    const others = pool.filter((x) => x.id !== S.pickId);
+    const from = others.length ? others : pool;
+    g = from[Math.floor(Math.random() * from.length)];
+    S.pickId = g.id;
+  }
+  const img = $("#pickCover");
+  img.hidden = !g.cover;
+  $("#pickNoCover").hidden = g.cover;
+  if (g.cover && img.getAttribute("src") !== mediaUrl(g, "cover")) img.src = mediaUrl(g, "cover");
+  $("#pickName").textContent = g.name;
+  $("#pickDesc").textContent = g.description || "Sin descripción todavía. Agrégala al editar el juego.";
+  $("#pickCats").textContent = splitList(g.category).slice(0, 5).join(" · ");
+}
+$("#pickOther").addEventListener("click", () => renderPick(true));
+$("#pickPlay").addEventListener("click", () => {
+  const g = S.games.find((x) => x.id === S.pickId);
+  if (g) play(g);
+});
+
 /* ---------- lista ---------- */
 function visibleGames() {
   const c = S.config;
@@ -126,6 +162,7 @@ function mediaUrl(g, kind) {
 
 function render() {
   renderFilters();
+  renderPick();
   const grid = $("#grid");
   grid.innerHTML = "";
   const list = visibleGames();
@@ -280,6 +317,8 @@ function editGame(g) {
   const tagsIn = Object.assign(document.createElement("input"), { type: "text", value: g.tags.join(", "), placeholder: "Ej: 2 jugadores, retro" });
   const readTags = () => splitList(tagsIn.value);
   body.append(row("Categorías", cat), row("Etiquetas", tagsIn));
+  const desc = Object.assign(document.createElement("textarea"), { value: g.description, rows: 3, maxLength: 200, placeholder: "Una pequeña descripción del juego" });
+  body.appendChild(row("Descripción", desc));
   const help = document.createElement("div"); help.className = "note";
   help.textContent = "Separa las categorías y las etiquetas con comas.";
   body.appendChild(help);
@@ -312,7 +351,7 @@ function editGame(g) {
   openModal("Editar: " + g.name, body, [
     { label: "Cancelar", onClick: closeModal },
     { label: "Guardar", primary: true, onClick: async () => {
-        await api("/api/game_meta", { id: g.id, name: name.value.trim(), favorite: fav.checked, hidden: hid.checked, category: cat.value, tags: readTags() });
+        await api("/api/game_meta", { id: g.id, name: name.value.trim(), favorite: fav.checked, hidden: hid.checked, category: cat.value, tags: readTags(), description: desc.value });
         closeModal(); await load();
     } },
   ]);
@@ -402,6 +441,7 @@ const SETTINGS = [
   { key: "video_muted", label: "Video sin sonido", type: "checkbox" },
   { key: "video_volume", label: "Volumen del video", type: "range", min: 0, max: 1, step: 0.05 },
   { sep: true },
+  { key: "show_pick", label: "Mostrar «Prueba este juego»", type: "checkbox" },
   { key: "close_on_launch", label: "Cerrar launcher al abrir un juego", type: "checkbox" },
   { key: "fullscreen", label: "Iniciar en pantalla completa", type: "checkbox", note: "Se aplica al reiniciar el launcher." },
   { sep: true },
@@ -507,7 +547,7 @@ const RESET = (d) => ({
   theme: { background: "#0f1115" },
   card_width: 220, card_height: 330, card_ratio: "2/3", gap: 18, radius: 12,
   video_delay_ms: 300, video_muted: true, video_volume: 0.5,
-  close_on_launch: false, fullscreen: false, update_beta: false,
+  show_pick: true, close_on_launch: false, fullscreen: false, update_beta: false,
 });
 
 /* ---------- barra superior ---------- */

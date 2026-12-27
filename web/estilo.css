@@ -14,7 +14,7 @@ body { background: var(--bg); color: var(--text); font-family: "Segoe UI", syste
 }
 #topbar h1 { font-size: 20px; margin: 0 8px 0 0; white-space: nowrap; }
 .spacer { flex: 1; }
-input[type=search], input[type=text], select {
+input[type=search], input[type=text], textarea, select {
   background: var(--card); color: var(--text); border: 1px solid rgba(255,255,255,.12);
   border-radius: 8px; padding: 8px 12px; font: inherit; outline: none;
 }
@@ -99,6 +99,27 @@ main { padding: 26px 22px 60px; }
 .chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 #category { max-width: 220px; }
+
+/* ---- prueba este juego ---- */
+textarea { resize: vertical; }
+#pick, #libHead { max-width: 960px; margin: 0 auto 18px; }
+#pick { padding: 16px; background: var(--card); border-radius: 14px; }
+#pick[hidden], #libHead[hidden], #pickCover[hidden], #pickNoCover[hidden] { display: none; }
+.pick-head, #libHead { display: flex; align-items: center; gap: 12px; }
+.pick-head h2 { margin: 0 auto 0 0; font-size: 20px; }
+.badge { font-size: 13px; padding: 4px 10px; border-radius: 999px; color: #4ade80; background: rgba(34,197,94,.15); }
+.pick-body { display: flex; gap: 16px; margin-top: 14px; }
+.pick-art { width: 130px; aspect-ratio: 2/3; flex: none; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.07);
+  display: flex; align-items: center; justify-content: center; font-size: 13px; }
+#pickCover { width: 100%; height: 100%; object-fit: cover; }
+.pick-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#pickName { font-size: 20px; font-weight: 700; }
+#pickDesc { margin: 8px 0 6px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+#pickCats { font-size: 13px; opacity: .7; margin-bottom: 12px; }
+#pickPlay { margin-top: auto; padding: 12px; font-size: 17px; font-weight: 600; }
+#libHead { justify-content: space-between; }
+#libHead h2 { margin: 0; font-size: 20px; }
+#libHead span { font-size: 13px; opacity: .65; }
 
 /* ---- actualizaciones ---- */
 #btnUpdate { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600;

@@ -13,7 +13,7 @@ const GP_DEAD = 0.6;
 const gpVisible = (el) => el.getClientRects().length > 0;
 const gpModalOpen = () => !$("#modal").hidden;
 const gpSlots = () => [...document.querySelectorAll("#grid .slot")];
-const gpTopItems = () => [...document.querySelectorAll("#search, #topbar .tab, #sort, #btnUpdate, #btnFolder, #btnReload, #btnSettings, #category, #filterbar .chip")].filter(gpVisible);
+const gpTopItems = () => [...document.querySelectorAll("#search, #topbar .tab, #sort, #btnUpdate, #btnFolder, #btnReload, #btnSettings, #category, #filterbar .chip, #pick button")].filter(gpVisible);
 const gpModalItems = () => [...document.querySelectorAll("#modal button, #modal input, #modal select")]
   .filter((el) => !el.disabled && gpVisible(el) && !["text", "file", "search"].includes(el.type));
 const gpIn = (el, sel) => !!(el && el.closest && el.closest(sel));
@@ -68,7 +68,11 @@ function gpGridMove(dir) {
   if (!cur) return gpFocusSlot(slots[0]);
   const next = gpNearest(cur, slots, dir);
   if (next) gpFocusSlot(next);
-  else if (dir === "up") gpEnterTop();
+  else if (dir === "up") {
+    const pick = $("#pickPlay");                          // primero "Prueba este juego", si se ve
+    if (!gpVisible(pick)) return gpEnterTop();
+    GP.zone = "top"; GP.topEl = pick; gpFocus(pick);
+  }
 }
 
 /* ---------- barra superior ---------- */
@@ -83,20 +87,21 @@ function gpTopMove(dir) {
   const items = gpTopItems();
   const i = items.indexOf(document.activeElement);
   if (i < 0) return gpEnterTop();
-  const inBar = (el) => !!gpIn(el, "#filterbar");       // segunda fila: categorias y etiquetas
-  const bar = inBar(items[i]);
+  // Filas, de arriba hacia abajo: barra superior, etiquetas y "Prueba este juego".
+  const rowOf = (el) => gpIn(el, "#pick") ? 2 : gpIn(el, "#filterbar") ? 1 : 0;
+  const row = rowOf(items[i]);
+  let next;
   if (dir === "down") {
-    const first = !bar && items.find(inBar);
-    if (first) { GP.topEl = first; return gpFocus(first); }
-    return gpFocusSlot(gpCurrentSlot() || gpSlots()[0]);
+    next = items.find((x) => rowOf(x) > row);
+    if (!next) return gpFocusSlot(gpCurrentSlot() || gpSlots()[0]);
+  } else if (dir === "up") {
+    const above = items.filter((x) => rowOf(x) < row);
+    next = above.find((x) => rowOf(x) === rowOf(above[above.length - 1]));
+  } else {
+    next = items[i + (dir === "right" ? 1 : -1)];
+    if (next && rowOf(next) !== row) next = null;
   }
-  if (dir === "up") {
-    const first = bar && items.find((x) => !inBar(x));
-    if (first) { GP.topEl = first; gpFocus(first); }
-    return;
-  }
-  const next = items[i + (dir === "right" ? 1 : -1)];
-  if (next && inBar(next) === bar) { GP.topEl = next; gpFocus(next); }
+  if (next) { GP.topEl = next; gpFocus(next); }
 }
 
 /* ---------- ventanas (ajustes, editar, actualizar, teclado) ---------- */
@@ -174,11 +179,14 @@ function gpOpenKeyboard() {
 
 /* ---------- acciones ---------- */
 function gpAccept() {
-  if (gpIn(document.activeElement, "#topbar")) {
+  if (gpIn(document.activeElement, "#topbar, #pick")) {
     const el = document.activeElement;
     if (el.id === "search") return gpOpenKeyboard();
     if (el.tagName === "SELECT") return gpStepSelect(el, 1, true);
-    return el.click();
+    window.gpLaunching = true;                            // "Jugar" tambien minimiza con el mando
+    el.click();
+    window.gpLaunching = false;
+    return;
   }
   const slot = gpCurrentSlot();
   if (slot) {
@@ -191,16 +199,16 @@ function gpBack() {
   if (S.search) return gpSetSearch("");
   if (S.category || S.tags.size) {
     clearFilters();
-    if (gpIn(document.activeElement, "#topbar") || document.activeElement === document.body) gpFocusSlot(gpSlots()[0]);
+    if (gpIn(document.activeElement, "#topbar, #pick") || document.activeElement === document.body) gpFocusSlot(gpSlots()[0]);
     return;
   }
   if (S.filter !== "all") {
     const all = document.querySelector('.tab[data-filter="all"]');
     all.click();
-    if (gpIn(document.activeElement, "#topbar")) { GP.topEl = all; gpFocus(all); }
+    if (gpIn(document.activeElement, "#topbar, #pick")) { GP.topEl = all; gpFocus(all); }
     return;
   }
-  if (gpIn(document.activeElement, "#topbar")) gpFocusSlot(gpCurrentSlot() || gpSlots()[0]);
+  if (gpIn(document.activeElement, "#topbar, #pick")) gpFocusSlot(gpCurrentSlot() || gpSlots()[0]);
 }
 async function gpToggleFav() {
   if (!gpIn(document.activeElement, "#grid .slot")) return;   // solo sobre el juego que estas mirando
@@ -224,7 +232,7 @@ function gpSwitchTab(delta) {
 
 function gpDir(d) {
   if (gpModalOpen()) return gpModalMove(d);
-  if (gpIn(document.activeElement, "#topbar")) return gpTopMove(d);
+  if (gpIn(document.activeElement, "#topbar, #pick")) return gpTopMove(d);
   gpGridMove(d);
 }
 function gpButton(i) {
@@ -279,7 +287,7 @@ function gpHandle(pad) {
 function gpWatchModal() {
   const open = gpModalOpen();
   if (open && !GP.wasModal) {
-    GP.remember = gpIn(document.activeElement, "#topbar") ? document.activeElement : null;
+    GP.remember = gpIn(document.activeElement, "#topbar, #pick") ? document.activeElement : null;
     if (GP.active && !gpIn(document.activeElement, "#modal")) gpFocusModalDefault();
   }
   if (!open && GP.wasModal) {
@@ -301,7 +309,7 @@ function gpPoll() {
 
 // Al terminar de dibujar la lista, el mando recupera su seleccion.
 window.gpAfterRender = () => {
-  if (!GP.active || gpModalOpen() || gpIn(document.activeElement, "#topbar")) return;
+  if (!GP.active || gpModalOpen() || gpIn(document.activeElement, "#topbar, #pick")) return;
   const slots = gpSlots();
   const slot = slots.find((s) => s.dataset.id === S.focusId) || slots[0];
   if (slot) gpFocusSlot(slot);
