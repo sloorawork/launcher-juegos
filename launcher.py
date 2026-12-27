@@ -104,6 +104,20 @@ KINDS = {
 }
 
 
+def clean_label(v):
+    return " ".join(str(v or "").split())[:30]
+
+
+def clean_tags(values):
+    """Quita vacios y repetidos (sin distinguir mayusculas)."""
+    out = {}
+    for v in values if isinstance(values, list) else []:
+        t = clean_label(v)
+        if t:
+            out.setdefault(t.lower(), t)
+    return list(out.values())
+
+
 # ---------------------------------------------------------------- escaneo
 def find_media(files_lc, stems, exts):
     for stem in stems:
@@ -215,6 +229,8 @@ def scan_games(cfg):
                 "video": bool(video), "video_v": mt(video),
                 "favorite": bool(m.get("favorite")),
                 "hidden": bool(m.get("hidden")),
+                "category": m.get("category", ""),
+                "tags": m.get("tags", []),
                 "last_played": m.get("last_played", 0),
             })
     return root, result
@@ -618,6 +634,13 @@ class Handler(BaseHTTPRequestHandler):
             for k in ("name", "favorite", "hidden"):
                 if k in d:
                     m[k] = d[k]
+            if "category" in d:
+                m["category"] = clean_label(d["category"])
+            if "tags" in d:
+                m["tags"] = clean_tags(d["tags"])
+            for k in ("category", "tags"):
+                if not m.get(k):
+                    m.pop(k, None)
             if not m.get("name"):
                 m.pop("name", None)
             save_config(cfg)

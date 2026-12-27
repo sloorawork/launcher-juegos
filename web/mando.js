@@ -13,7 +13,7 @@ const GP_DEAD = 0.6;
 const gpVisible = (el) => el.getClientRects().length > 0;
 const gpModalOpen = () => !$("#modal").hidden;
 const gpSlots = () => [...document.querySelectorAll("#grid .slot")];
-const gpTopItems = () => [...document.querySelectorAll("#search, #topbar .tab, #sort, #btnUpdate, #btnFolder, #btnReload, #btnSettings")].filter(gpVisible);
+const gpTopItems = () => [...document.querySelectorAll("#search, #topbar .tab, #sort, #btnUpdate, #btnFolder, #btnReload, #btnSettings, #filterbar select, #filterbar .chip")].filter(gpVisible);
 const gpModalItems = () => [...document.querySelectorAll("#modal button, #modal input, #modal select")]
   .filter((el) => !el.disabled && gpVisible(el) && !["text", "file", "search"].includes(el.type));
 const gpIn = (el, sel) => !!(el && el.closest && el.closest(sel));
@@ -83,10 +83,20 @@ function gpTopMove(dir) {
   const items = gpTopItems();
   const i = items.indexOf(document.activeElement);
   if (i < 0) return gpEnterTop();
-  if (dir === "down") return gpFocusSlot(gpCurrentSlot() || gpSlots()[0]);
-  if (dir === "up") return;
+  const inBar = (el) => !!gpIn(el, "#filterbar");       // segunda fila: categorias y etiquetas
+  const bar = inBar(items[i]);
+  if (dir === "down") {
+    const first = !bar && items.find(inBar);
+    if (first) { GP.topEl = first; return gpFocus(first); }
+    return gpFocusSlot(gpCurrentSlot() || gpSlots()[0]);
+  }
+  if (dir === "up") {
+    const first = bar && items.find((x) => !inBar(x));
+    if (first) { GP.topEl = first; gpFocus(first); }
+    return;
+  }
   const next = items[i + (dir === "right" ? 1 : -1)];
-  if (next) { GP.topEl = next; gpFocus(next); }
+  if (next && inBar(next) === bar) { GP.topEl = next; gpFocus(next); }
 }
 
 /* ---------- ventanas (ajustes, editar, actualizar, teclado) ---------- */
@@ -179,6 +189,11 @@ function gpAccept() {
 }
 function gpBack() {
   if (S.search) return gpSetSearch("");
+  if (S.category || S.tags.size) {
+    clearFilters();
+    if (gpIn(document.activeElement, "#topbar") || document.activeElement === document.body) gpFocusSlot(gpSlots()[0]);
+    return;
+  }
   if (S.filter !== "all") {
     const all = document.querySelector('.tab[data-filter="all"]');
     all.click();

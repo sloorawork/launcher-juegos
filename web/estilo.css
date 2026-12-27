@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; }
 
 #topbar {
-  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px;
+  position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding: 12px 22px; background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,.07);
 }
@@ -88,6 +88,15 @@ main { padding: 26px 22px 60px; }
   position: sticky; bottom: -22px; background: var(--bg); padding: 14px 0 2px; }
 .sep { height: 1px; background: rgba(255,255,255,.08); margin: 14px 0; }
 
+/* ---- categorias y etiquetas ---- */
+#filterbar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#filterbar[hidden], #category[hidden], #btnClear[hidden] { display: none; }
+#chips, .suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggest { margin: 0 0 6px 200px; }
+.chip { background: transparent; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 5px 13px; font-size: 13px; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
 /* ---- actualizaciones ---- */
 #btnUpdate { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600;
   padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
@@ -102,7 +111,7 @@ main { padding: 26px 22px 60px; }
 .btn:disabled { opacity: .5; cursor: default; }
 
 /* ---- control con mando ---- */
-.slot { scroll-margin-top: 90px; scroll-margin-bottom: 30px; }
+.slot { scroll-margin-top: 140px; scroll-margin-bottom: 30px; }
 body.gp { cursor: none; }
 body.gp #grid { pointer-events: none; }            /* un mouse quieto no debe robar la seleccion */
 body.gp .card:focus { transform: scale(var(--zoom)); z-index: 3;

@@ -11,7 +11,7 @@ const BG_PRESETS = [                     // 5 opciones de color de fondo
 ];
 const RATIOS = { "2/3": 2 / 3, "3/4": 3 / 4, "1/1": 1, "16/9": 16 / 9 };
 
-const S = { config: null, games: [], folder: "", search: "", filter: "all", version: "", update: null };
+const S = { config: null, games: [], folder: "", search: "", filter: "all", category: "", tags: new Set(), version: "", update: null };
 const $ = (s) => document.querySelector(s);
 
 async function api(path, body, method) {
@@ -58,6 +58,49 @@ function applyTheme(c) {
   $("#sort").value = ["name", "last_played", "favorites"].includes(c.sort) ? c.sort : "name";
 }
 
+/* ---------- categorias y etiquetas ---------- */
+const uniqueSorted = (list) => [...new Map(list.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()]
+  .sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+const allCategories = () => uniqueSorted(S.games.map((g) => g.category));
+const allTags = () => uniqueSorted(S.games.flatMap((g) => g.tags));
+const hasTag = (g, tag) => g.tags.some((t) => t.toLowerCase() === tag);   // tag en minusculas
+
+function renderFilters() {
+  const cats = allCategories(), tags = allTags();
+  // Si ya no existe lo que estaba filtrado, se quita el filtro.
+  if (!cats.some((c) => c.toLowerCase() === S.category)) S.category = "";
+  S.tags.forEach((t) => { if (!tags.some((x) => x.toLowerCase() === t)) S.tags.delete(t); });
+  $("#filterbar").hidden = !cats.length && !tags.length;
+  const sel = $("#category"), chips = $("#chips");
+  sel.hidden = !cats.length;
+  const sig = JSON.stringify([cats, tags]);
+  if (sig !== renderFilters.sig) {             // solo se redibuja si cambian: el mando no pierde su seleccion
+    renderFilters.sig = sig;
+    sel.innerHTML = "";
+    sel.add(new Option("Todas las categorías", ""));
+    cats.forEach((c) => sel.add(new Option(c, c.toLowerCase())));
+    chips.innerHTML = "";
+    tags.forEach((t) => {
+      const b = document.createElement("button");
+      b.className = "chip"; b.textContent = t; b.dataset.tag = t.toLowerCase();
+      b.addEventListener("click", () => {
+        if (!S.tags.delete(b.dataset.tag)) S.tags.add(b.dataset.tag);
+        render();
+      });
+      chips.appendChild(b);
+    });
+  }
+  sel.value = S.category;
+  [...chips.children].forEach((b) => b.setAttribute("aria-pressed", S.tags.has(b.dataset.tag)));
+  $("#btnClear").hidden = !S.category && !S.tags.size;
+}
+
+function clearFilters() {
+  S.category = ""; S.tags.clear(); render();
+}
+$("#category").addEventListener("change", (e) => { S.category = e.target.value; render(); });
+$("#btnClear").addEventListener("click", () => { clearFilters(); $("#search").focus(); });
+
 /* ---------- lista ---------- */
 function visibleGames() {
   const c = S.config;
@@ -66,6 +109,8 @@ function visibleGames() {
   if (S.filter === "hidden") list = S.games.filter((g) => g.hidden);
   if (S.filter === "fav") list = list.filter((g) => g.favorite);
   if (q) list = list.filter((g) => g.name.toLowerCase().includes(q));
+  if (S.category) list = list.filter((g) => g.category.toLowerCase() === S.category);
+  S.tags.forEach((t) => { list = list.filter((g) => hasTag(g, t)); });   // debe tener todas las marcadas
   list.sort((a, b) => {
     if (c.sort === "favorites" && a.favorite !== b.favorite) return a.favorite ? -1 : 1;
     if (c.sort === "last_played" && a.last_played !== b.last_played) return b.last_played - a.last_played;
@@ -79,6 +124,7 @@ function mediaUrl(g, kind) {
 }
 
 function render() {
+  renderFilters();
   const grid = $("#grid");
   grid.innerHTML = "";
   const list = visibleGames();
@@ -228,6 +274,36 @@ function editGame(g) {
   const hid = Object.assign(document.createElement("input"), { type: "checkbox", checked: g.hidden });
   body.append(row("Nombre", name), row("Favorito ★", fav), row("Ocultar de la lista", hid));
 
+  // Categoria (una) y etiquetas (varias). Las ya usadas salen como botones, sirven tambien con el mando.
+  const cat = Object.assign(document.createElement("input"), { type: "text", value: g.category, placeholder: "Ej: Carreras", maxLength: 30 });
+  const tagsIn = Object.assign(document.createElement("input"), { type: "text", value: g.tags.join(", "), placeholder: "Ej: 2 jugadores, retro" });
+  const readTags = () => tagsIn.value.split(",").map((t) => t.trim()).filter(Boolean);
+  const suggestions = (values, isOn, toggle, input) => {
+    const wrap = document.createElement("div"); wrap.className = "suggest";
+    const paint = () => [...wrap.children].forEach((b) => b.setAttribute("aria-pressed", isOn(b.textContent)));
+    values.forEach((v) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = v;
+      b.addEventListener("click", () => { toggle(v); paint(); });
+      wrap.appendChild(b);
+    });
+    input.addEventListener("input", paint); paint();
+    return wrap;
+  };
+  const same = (a, b) => a.trim().toLowerCase() === b.toLowerCase();
+  body.append(
+    row("Categoría", cat),
+    suggestions(allCategories(), (v) => same(cat.value, v), (v) => { cat.value = same(cat.value, v) ? "" : v; }, cat),
+    row("Etiquetas", tagsIn),
+    suggestions(allTags(), (v) => readTags().some((t) => same(t, v)), (v) => {
+      const now = readTags();
+      tagsIn.value = (now.some((t) => same(t, v)) ? now.filter((t) => !same(t, v)) : [...now, v]).join(", ");
+    }, tagsIn)
+  );
+  const help = document.createElement("div"); help.className = "note";
+  help.textContent = "Separa las etiquetas con comas.";
+  body.appendChild(help);
+
   const sep = document.createElement("div"); sep.className = "sep"; body.appendChild(sep);
   const mk = (kind, label, accept, exts) => {
     const inp = Object.assign(document.createElement("input"), { type: "file", accept });
@@ -256,7 +332,7 @@ function editGame(g) {
   openModal("Editar: " + g.name, body, [
     { label: "Cancelar", onClick: closeModal },
     { label: "Guardar", primary: true, onClick: async () => {
-        await api("/api/game_meta", { id: g.id, name: name.value.trim(), favorite: fav.checked, hidden: hid.checked });
+        await api("/api/game_meta", { id: g.id, name: name.value.trim(), favorite: fav.checked, hidden: hid.checked, category: cat.value, tags: readTags() });
         closeModal(); await load();
     } },
   ]);
