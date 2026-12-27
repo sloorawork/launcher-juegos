@@ -635,7 +635,7 @@ class Handler(BaseHTTPRequestHandler):
                 if k in d:
                     m[k] = d[k]
             if "category" in d:
-                m["category"] = clean_label(d["category"])
+                m["category"] = ", ".join(clean_tags(str(d["category"] or "").split(",")))
             if "tags" in d:
                 m["tags"] = clean_tags(d["tags"])
             for k in ("category", "tags"):
