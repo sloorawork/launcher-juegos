@@ -575,6 +575,166 @@ def start_descriptions(cfg, games):
     return searching.locked()
 
 
+# ---------------------------------------------------------------- importar desde Steam
+steam_status = {"running": False, "done": 0, "total": 0, "added": 0, "updated": 0, "error": ""}
+STEAM_TOOLS = re.compile(r"redistributable|^proton\b|steam linux runtime|^steamvr$", re.I)
+STEAM_MODES = {1: "Multijugador", 2: "Un jugador", 9: "Cooperativo"}   # ids de Steam
+
+
+def steam_root():
+    paths = []
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            paths.append(winreg.QueryValueEx(k, "SteamPath")[0])
+    except Exception:
+        pass
+    paths.append(r"C:\Program Files (x86)\Steam")
+    for p in paths:
+        if os.path.isdir(os.path.join(p, "steamapps")):
+            return os.path.normpath(p)
+    return None
+
+
+def read_text(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def vdf_values(text, key):
+    return [v.replace("\\\\", "\\") for v in re.findall(r'"%s"\s+"((?:[^"\\]|\\.)*)"' % key, text)]
+
+
+def steam_games(root):
+    """Juegos instalados en todas las bibliotecas de Steam: {appid: nombre}."""
+    libs = [root] + vdf_values(read_text(os.path.join(root, "steamapps", "libraryfolders.vdf")), "path")
+    found = {}
+    for lib in libs:
+        d = os.path.join(lib, "steamapps")
+        try:
+            files = os.listdir(d)
+        except OSError:
+            continue
+        for f in files:
+            if f.startswith("appmanifest_") and f.endswith(".acf"):
+                text = read_text(os.path.join(d, f))
+                appid, name = vdf_values(text, "appid"), vdf_values(text, "name")
+                if appid and name and not STEAM_TOOLS.search(name[0]):
+                    found[appid[0]] = name[0]
+    return found
+
+
+def steam_details(appid):
+    d = http_json("https://store.steampowered.com/api/appdetails", {"appids": appid, "l": "spanish"})
+    return d.get(str(appid), {}).get("data", {})
+
+
+def steam_cover(root, appid, info):
+    """Caratula vertical: primero la que Steam ya guardo en el PC, despues internet."""
+    cache = os.path.join(root, "appcache", "librarycache")
+    old = os.path.join(cache, "%s_library_600x900.jpg" % appid)
+    local = [old] if os.path.isfile(old) else []
+    for dirpath, _, files in os.walk(os.path.join(cache, str(appid))):
+        local += [os.path.join(dirpath, f) for f in sorted(files) if f.startswith("library_600x900")]
+    if local:
+        with open(local[0], "rb") as f:
+            return f.read()
+    urls = ["https://cdn.cloudflare.steamstatic.com/steam/apps/%s/library_600x900.jpg" % appid,
+            info.get("header_image")]            # ultimo recurso: la imagen horizontal
+    for url in filter(None, urls):
+        try:
+            with http_open(url) as r:
+                data = r.read()
+            if data[:2] == b"\xff\xd8":
+                return data
+        except Exception:
+            pass
+    return None
+
+
+def existing_games(cfg):
+    """Juegos que ya estan en el launcher, por appid de Steam y por nombre."""
+    root, games = scan_games(cfg)
+    ids, names = {}, {}
+    for g in games:
+        names[simple_name(g["name"])] = g["id"]
+        if g["id"].lower().endswith(".url"):
+            m = re.search(r"steam://(?:rungameid|run)/(\d+)", read_text(os.path.join(root, g["id"])))
+            if m:
+                ids[m.group(1)] = g["id"]
+    return ids, names
+
+
+def import_one(root, appid, name, ids, names):
+    try:
+        info = steam_details(appid)
+    except Exception:
+        info = {}                        # sin internet: se crea igual y se completa al importar otra vez
+    if info.get("type") not in (None, "game"):
+        return
+    cfg = load_config()
+    games = games_root(cfg)
+    gid = ids.get(appid) or names.get(simple_name(name))
+    new = not gid
+    if new:
+        clean = " ".join(re.sub(r'[\\/:*?"<>|\u2122\u00ae]', " ", name).split()).rstrip(". ") or appid
+        gid = clean + ".url"
+        if os.path.exists(os.path.join(games, gid)):
+            gid = "%s (%s).url" % (clean, appid)
+        with open(os.path.join(games, gid), "w", encoding="utf-8") as f:
+            f.write("[InternetShortcut]\nURL=steam://rungameid/%s\n" % appid)
+    path = os.path.join(games, gid)
+    changed = False
+    m = cfg.setdefault("games", {}).setdefault(gid, {})
+    shown = " ".join(name.replace("\u2122", "").replace("\u00ae", "").split())
+    if new and shown != os.path.splitext(gid)[0]:
+        m["name"] = shown                # nombre con los signos que un archivo no permite
+    cats = [g.get("description") for g in info.get("genres", [])]
+    cats += [STEAM_MODES[c["id"]] for c in info.get("categories", []) if c.get("id") in STEAM_MODES]
+    if cats and not m.get("category"):   # nunca reemplaza lo que ya escribiste
+        m["category"] = ", ".join(clean_tags(cats))
+        changed = True
+    text = shorten(info.get("short_description", ""))
+    if text and not m.get("description") and m.get("auto_description") != text:
+        m.update(auto_description=text, searched_name=m.get("name") or os.path.splitext(gid)[0],
+                 searched_at=int(time.time()))
+        changed = True
+    if not media_file(cfg, path, "cover"):
+        data = steam_cover(root, appid, info)
+        if data:
+            d = media_dir(cfg, path, "cover")
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, os.path.splitext(os.path.basename(gid))[0] + ".jpg"), "wb") as f:
+                f.write(data)
+            changed = True
+    save_config(cfg)
+    if new:
+        steam_status["added"] += 1
+    elif changed:
+        steam_status["updated"] += 1
+
+
+def import_steam():
+    with searching:                      # no se mezcla con la busqueda de descripciones
+        try:
+            root = steam_root()
+            found = steam_games(root) if root else {}
+            if not found:
+                raise ValueError("No se encontraron juegos instalados de Steam.")
+            steam_status["total"] = len(found)
+            ids, names = existing_games(load_config())
+            for appid, name in sorted(found.items(), key=lambda x: x[1].lower()):
+                import_one(root, appid, name, ids, names)
+                steam_status["done"] += 1
+        except Exception as e:
+            steam_status["error"] = str(e)
+        finally:
+            steam_status["running"] = False
+
+
 # ---------------------------------------------------------------- servidor
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -684,6 +844,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/update/check":
             beta = q.get("beta") == "1" if "beta" in q else bool(cfg.get("update_beta"))
             return self.json(check_update(cfg, beta))
+        if u.path == "/api/steam/status":
+            return self.json(steam_status)
         if u.path == "/api/update/status":
             return self.json({k: update[k] for k in ("state", "progress", "error")})
         if u.path == "/api/games":
@@ -741,6 +903,16 @@ class Handler(BaseHTTPRequestHandler):
             if not m.get("name"):
                 m.pop("name", None)
             save_config(cfg)
+            return self.json({"ok": True})
+
+        if u.path == "/api/steam/import":
+            self.read_json()
+            with lock:
+                start = not steam_status["running"]
+                if start:
+                    steam_status.update(running=True, done=0, total=0, added=0, updated=0, error="")
+            if start:
+                threading.Thread(target=import_steam, daemon=True).start()
             return self.json({"ok": True})
 
         if u.path == "/api/launch":

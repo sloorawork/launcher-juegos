@@ -436,6 +436,22 @@ async function installUpdate(info, status, bar, buttons) {
   }
 }
 
+/* ---------- importar desde Steam ---------- */
+async function importSteam() {
+  closeModal();
+  try {
+    await api("/api/steam/import", {});
+    let st;
+    do {
+      await sleep(700);
+      st = await api("/api/steam/status");
+      if (st.running) toast("Importando de Steam… " + (st.total ? st.done + " de " + st.total : ""), 5000);
+    } while (st.running);
+    await load();
+    toast(st.error || `Steam: ${st.added} juegos nuevos, ${st.updated} completados`, 5000);
+  } catch (e) { toast("No se pudo importar: " + e.message, 5000); }
+}
+
 /* ---------- ajustes ---------- */
 const SETTINGS = [
   { key: "games_folder", label: "Carpeta de juegos", type: "text", note: "Ruta relativa o completa, ej: D:\\Juegos. Pulsa ⟳ después de guardar." },
@@ -539,6 +555,10 @@ function openSettings(keep) {
     if (s.note) { const n = document.createElement("div"); n.className = "note"; n.textContent = s.note; body.appendChild(n); }
   });
 
+  const steam = document.createElement("button");
+  steam.type = "button"; steam.className = "btn"; steam.textContent = "Importar ahora";
+  steam.addEventListener("click", importSteam);
+  body.appendChild(row("Juegos de Steam", steam));
   const showHidden = document.createElement("button");
   showHidden.className = "btn"; showHidden.textContent = "Ver juegos ocultos";
   showHidden.onclick = () => { closeModal(); load().then(() => { S.filter = "hidden"; render(); document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active")); }); };
