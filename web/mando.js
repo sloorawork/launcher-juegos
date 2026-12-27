@@ -13,7 +13,7 @@ const GP_DEAD = 0.6;
 const gpVisible = (el) => el.getClientRects().length > 0;
 const gpModalOpen = () => !$("#modal").hidden;
 const gpSlots = () => [...document.querySelectorAll("#grid .slot")];
-const gpTopItems = () => [...document.querySelectorAll("#search, #topbar .tab, #sort, #btnUpdate, #btnFolder, #btnReload, #btnSettings, #filterbar select, #filterbar .chip")].filter(gpVisible);
+const gpTopItems = () => [...document.querySelectorAll("#search, #topbar .tab, #sort, #btnUpdate, #btnFolder, #btnReload, #btnSettings, #category, #filterbar .chip")].filter(gpVisible);
 const gpModalItems = () => [...document.querySelectorAll("#modal button, #modal input, #modal select")]
   .filter((el) => !el.disabled && gpVisible(el) && !["text", "file", "search"].includes(el.type));
 const gpIn = (el, sel) => !!(el && el.closest && el.closest(sel));

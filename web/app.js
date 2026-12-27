@@ -61,7 +61,7 @@ function applyTheme(c) {
 /* ---------- categorias y etiquetas ---------- */
 const uniqueSorted = (list) => [...new Map(list.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()]
   .sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
-const splitList = (text) => text.split(",").map((t) => t.trim()).filter(Boolean);   // "Terror, Estrategia"
+const splitList = (text) => text.split(",").map((t) => t.trim().replace(/\.+$/, "").trim()).filter(Boolean);   // "Terror, Estrategia"
 const allCategories = () => uniqueSorted(S.games.flatMap((g) => splitList(g.category)));
 const allTags = () => uniqueSorted(S.games.flatMap((g) => g.tags));
 const hasTag = (g, tag) => g.tags.some((t) => t.toLowerCase() === tag);   // tag en minusculas
@@ -71,7 +71,7 @@ function renderFilters() {
   // Si ya no existe lo que estaba filtrado, se quita el filtro.
   if (!cats.some((c) => c.toLowerCase() === S.category)) S.category = "";
   S.tags.forEach((t) => { if (!tags.some((x) => x.toLowerCase() === t)) S.tags.delete(t); });
-  $("#filterbar").hidden = !cats.length && !tags.length;
+  $("#filterbar").hidden = !tags.length;
   const sel = $("#category"), chips = $("#chips");
   sel.hidden = !cats.length;
   const sig = JSON.stringify([cats, tags]);
@@ -93,7 +93,7 @@ function renderFilters() {
   }
   sel.value = S.category;
   [...chips.children].forEach((b) => b.setAttribute("aria-pressed", S.tags.has(b.dataset.tag)));
-  $("#btnClear").hidden = !S.category && !S.tags.size;
+  $("#btnClear").hidden = !S.tags.size;
 }
 
 function clearFilters() {
@@ -279,28 +279,7 @@ function editGame(g) {
   const cat = Object.assign(document.createElement("input"), { type: "text", value: g.category, placeholder: "Ej: Terror, Estrategia" });
   const tagsIn = Object.assign(document.createElement("input"), { type: "text", value: g.tags.join(", "), placeholder: "Ej: 2 jugadores, retro" });
   const readTags = () => splitList(tagsIn.value);
-  const suggestions = (values, input) => {
-    const wrap = document.createElement("div"); wrap.className = "suggest";
-    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-    const has = (v) => splitList(input.value).some((t) => same(t, v));
-    const paint = () => [...wrap.children].forEach((b) => b.setAttribute("aria-pressed", has(b.textContent)));
-    values.forEach((v) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "chip"; b.textContent = v;
-      b.addEventListener("click", () => {
-        const now = splitList(input.value);
-        input.value = (has(v) ? now.filter((t) => !same(t, v)) : [...now, v]).join(", ");
-        paint();
-      });
-      wrap.appendChild(b);
-    });
-    input.addEventListener("input", paint); paint();
-    return wrap;
-  };
-  body.append(
-    row("Categorías", cat), suggestions(allCategories(), cat),
-    row("Etiquetas", tagsIn), suggestions(allTags(), tagsIn)
-  );
+  body.append(row("Categorías", cat), row("Etiquetas", tagsIn));
   const help = document.createElement("div"); help.className = "note";
   help.textContent = "Separa las categorías y las etiquetas con comas.";
   body.appendChild(help);

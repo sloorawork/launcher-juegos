@@ -90,12 +90,15 @@ main { padding: 26px 22px 60px; }
 
 /* ---- categorias y etiquetas ---- */
 #filterbar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.panel { overflow-x: hidden; color-scheme: dark; }
+.row input[type=text] { width: 100%; min-width: 0; }
 #filterbar[hidden], #category[hidden], #btnClear[hidden] { display: none; }
-#chips, .suggest { display: flex; flex-wrap: wrap; gap: 6px; }
-.suggest { margin: 0 0 6px 200px; }
+#chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { background: transparent; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 5px 13px; font-size: 13px; }
 .chip:hover { border-color: var(--accent); }
 .chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+#category { max-width: 220px; }
 
 /* ---- actualizaciones ---- */
 #btnUpdate { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600;
