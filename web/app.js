@@ -156,10 +156,15 @@ $("#pickPlay").addEventListener("click", () => {
 });
 
 /* ---------- juego en ejecucion (borde verde) ---------- */
-const gameRunning = () => !!(S.running && S.running.length);
+// Solo cuentan los juegos visibles: uno oculto no debe dejar los videos bloqueados sin que se note.
+const runningNow = () => S.games.filter((g) => !g.hidden && S.running && S.running.includes(g.id));
+const gameRunning = () => runningNow().length > 0;
 const stopVideos = () => document.querySelectorAll(".card").forEach((c) => c.dispatchEvent(new Event("stopvideo")));
 
 function markRunning() {
+  const names = runningNow().map((g) => g.name).join(", ");
+  $("#nowPlaying").hidden = !names;
+  $("#nowPlaying").textContent = names ? "▶ Ejecutando: " + names : "";
   if (gameRunning()) stopVideos();
   document.querySelectorAll(".slot").forEach((s) => s.classList.toggle("running", !!S.running && S.running.includes(s.dataset.id)));
 }

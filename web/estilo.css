@@ -124,6 +124,9 @@ textarea { resize: vertical; }
 #libHead h2 { margin: 0; font-size: 20px; }
 #libHead span { font-size: 13px; opacity: .65; }
 
+#nowPlaying { padding: 5px 12px; border-radius: 999px; background: #16a34a; color: #fff; font-size: 13px; font-weight: 700; }
+#nowPlaying[hidden] { display: none; }
+
 /* ---- actualizaciones ---- */
 #btnUpdate { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600;
   padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
