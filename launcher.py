@@ -6,7 +6,7 @@ Solo usa la libreria estandar de Python (no hay que instalar nada extra).
 import os, sys, re, json, time, shutil, hashlib, threading, mimetypes, subprocess, webbrowser, socket
 import urllib.request, urllib.error, unicodedata, html
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs, urlencode
+from urllib.parse import urlparse, parse_qs, urlencode, unquote
 
 if getattr(sys, "frozen", False):          # ejecutando como .exe
     BASE = os.path.dirname(sys.executable)  # junto al .exe: config.json y Juegos/
@@ -226,6 +226,10 @@ def scan_games(cfg):
                 except OSError:
                     return 0
             appid = shortcut_appid(lp)
+            if appid:
+                steam_shortcuts[rel] = appid
+            else:
+                shortcut_paths[rel] = lp
             played = history.get(appid)
             result.append({
                 "steam_last": played[0] if played else 0,
@@ -276,14 +280,161 @@ def minimize_soon(delay=2.0):
     threading.Timer(delay, run).start()
 
 
+# ---------------------------------------------------------------- juego en ejecucion
+steam_shortcuts = {}      # id del juego -> appid de Steam (se llena al leer la lista)
+shortcut_paths = {}       # id del juego -> ruta del acceso directo (juegos fuera de Steam)
+processes = {}            # id del juego -> numeros de proceso (PID) abiertos desde el launcher
+targets = {}              # ruta del acceso directo -> (fecha, programa al que apunta)
+
+
+def start_windows(path, folder):
+    """Como os.startfile, pero devuelve el proceso abierto (None si Windows no lo entrega)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG), ("hwnd", wintypes.HWND),
+                    ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                    ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                    ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+    info = Info(fMask=0x40, lpFile=path, lpDirectory=folder, nShow=1)   # 0x40: pedir el proceso
+    info.cbSize = ctypes.sizeof(info)
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
+        raise ctypes.WinError()
+    return info.hProcess
+
+
+def process_id(handle):
+    """Numero de proceso (PID) a partir de lo que devuelve start_windows."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.windll.kernel32
+    k.GetProcessId.argtypes = [wintypes.HANDLE]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    pid = k.GetProcessId(handle)
+    k.CloseHandle(handle)
+    return pid
+
+
+def process_list():
+    """Programas abiertos: [(pid, pid_del_padre, ruta_del_exe)]."""
+    if os.name != "nt":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                             ctypes.POINTER(wintypes.DWORD)]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    snap = k.CreateToolhelp32Snapshot(2, 0)                 # 2 = lista de procesos
+    out, e = [], Entry()
+    e.dwSize = ctypes.sizeof(e)
+    ok = k.Process32FirstW(snap, ctypes.byref(e))
+    while ok:
+        path = ""
+        h = k.OpenProcess(0x1000, False, e.th32ProcessID)   # solo consultar
+        if h:
+            buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                path = buf.value
+            k.CloseHandle(h)
+        out.append((e.th32ProcessID, e.th32ParentProcessID, path))
+        ok = k.Process32NextW(snap, ctypes.byref(e))
+    k.CloseHandle(snap)
+    return out
+
+
+def lnk_targets(paths):
+    """Pregunta a Windows a que programa apunta cada acceso directo .lnk."""
+    script = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $w=New-Object -ComObject WScript.Shell; "
+              "$env:LNKS.Split('|') | ForEach-Object { $_ + '|' + $w.CreateShortcut($_).TargetPath }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=30,
+                         env=dict(os.environ, LNKS="|".join(paths)), creationflags=0x08000000)   # sin ventana
+    lines = out.stdout.decode("utf-8", "replace").splitlines()
+    return dict(line.split("|", 1) for line in lines if "|" in line)
+
+
+def game_targets():
+    """{id del juego: programa .exe al que apunta su acceso directo}."""
+    stamps = {}
+    for path in list(shortcut_paths.values()):
+        try:
+            stamps[path] = os.path.getmtime(path)
+        except OSError:
+            pass
+    new = [p for p, t in stamps.items() if targets.get(p, (None, ""))[0] != t]
+    found = {}
+    lnks = [p for p in new if p.lower().endswith(".lnk")]
+    if lnks:
+        try:
+            found = lnk_targets(lnks)
+        except Exception:
+            pass
+    for p in new:
+        target = found.get(p, "")
+        if p.lower().endswith(".exe"):
+            target = p
+        elif p.lower().endswith(".url"):
+            m = re.search(r"URL=file:///([^\r\n]+)", read_text(p))
+            target = unquote(m.group(1)) if m else ""
+        targets[p] = (stamps[p], target)
+    out = {}
+    for gid, p in list(shortcut_paths.items()):
+        target = targets.get(p, (None, ""))[1]
+        if target.lower().endswith(".exe"):
+            out[gid] = os.path.normcase(os.path.normpath(target))
+    return out
+
+
+def steam_running(appid):
+    """Steam anota en el registro si el juego esta abierto (aunque no lo abras desde aqui)."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam\Apps\%s" % appid) as k:
+            return winreg.QueryValueEx(k, "Running")[0] == 1
+    except Exception:
+        return False
+
+
+def running_games():
+    ids = [gid for gid, appid in list(steam_shortcuts.items()) if steam_running(appid)]
+    running = process_list()
+    alive = {pid for pid, _, _ in running}
+    paths = {os.path.normcase(os.path.normpath(path)) for _, _, path in running if path}
+    # 1) Abiertos desde el launcher: tambien cuentan los programas que ellos abran (.bat, lanzadores).
+    for gid, known in list(processes.items()):
+        for pid, parent, _ in running:
+            if parent in known:
+                known.add(pid)
+        if known & alive:
+            ids.append(gid)
+        else:
+            processes.pop(gid, None)
+    # 2) El .exe del acceso directo esta abierto, aunque no lo hayas abierto desde aqui.
+    #    Si varios juegos usan el mismo .exe (un emulador), no se puede saber cual es: se omiten.
+    exes = game_targets()
+    shared = list(exes.values())
+    ids += [gid for gid, exe in exes.items() if exe in paths and shared.count(exe) == 1 and gid not in ids]
+    return ids
+
+
 def launch(path):
     d = os.path.dirname(path)
     if os.name == "nt":
         allow_foreground()
-        try:
-            os.startfile(path, cwd=d)
-        except TypeError:
-            os.startfile(path)
+        return start_windows(path, d)
     elif sys.platform == "darwin":
         subprocess.Popen(["open", path])
     else:
@@ -901,6 +1052,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/update/check":
             beta = q.get("beta") == "1" if "beta" in q else bool(cfg.get("update_beta"))
             return self.json(check_update(cfg, beta))
+        if u.path == "/api/running":
+            return self.json({"ids": running_games()})
         if u.path == "/api/steam/status":
             return self.json(steam_status)
         if u.path == "/api/update/status":
@@ -979,9 +1132,11 @@ class Handler(BaseHTTPRequestHandler):
             if not p:
                 return self.err(404, "not found")
             try:
-                launch(p)
+                handle = launch(p)
             except Exception as e:
                 return self.err(500, str(e))
+            if handle and gid not in steam_shortcuts:
+                processes[gid] = {process_id(handle)}
             cfg.setdefault("games", {}).setdefault(gid, {})["last_played"] = int(time.time())
             save_config(cfg)
             if cfg.get("close_on_launch"):
