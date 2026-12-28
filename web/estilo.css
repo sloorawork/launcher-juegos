@@ -45,6 +45,9 @@ main { padding: 26px 22px 60px; }
 }
 .card:hover, .card:focus-visible { transform: scale(var(--zoom)); z-index: 3; box-shadow: 0 10px 30px rgba(0,0,0,.55), 0 0 0 2px var(--accent); }
 .card.expanded { z-index: 4; }
+.slot.running .card { box-shadow: 0 0 0 4px #22c55e, 0 0 20px rgba(34,197,94,.6) !important; }
+.slot.running .card::after { content: "▶ Ejecutando"; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2;
+  white-space: nowrap; padding: 4px 10px; border-radius: 999px; background: #16a34a; color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
 .card img, .card video, .card .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card video { object-fit: contain; opacity: 0; transition: opacity .25s; background: #000; }
 .card.playing video { opacity: 1; }

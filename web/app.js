@@ -155,6 +155,19 @@ $("#pickPlay").addEventListener("click", () => {
   if (g) play(g);
 });
 
+/* ---------- juego en ejecucion (borde verde) ---------- */
+const gameRunning = () => !!(S.running && S.running.length);
+const stopVideos = () => document.querySelectorAll(".card").forEach((c) => c.dispatchEvent(new Event("stopvideo")));
+
+function markRunning() {
+  if (gameRunning()) stopVideos();
+  document.querySelectorAll(".slot").forEach((s) => s.classList.toggle("running", !!S.running && S.running.includes(s.dataset.id)));
+}
+setInterval(async () => {
+  const d = await api("/api/running").catch(() => null);
+  if (d) { S.running = d.ids; markRunning(); }
+}, 2000);
+
 /* ---------- lista ---------- */
 function visibleGames() {
   const c = S.config;
@@ -195,6 +208,7 @@ function render() {
   empty.hidden = true;
   list.forEach((g) => grid.appendChild(makeCard(g)));
   if (window.gpAfterRender) window.gpAfterRender();   // el mando recupera su seleccion
+  markRunning();
 }
 
 function makeCard(g) {
@@ -242,7 +256,7 @@ function makeCard(g) {
 
   const start = () => {
     clearTimeout(timer);
-    if (!g.video) return;
+    if (!g.video || gameRunning()) return;     // con un juego abierto no hay videos
     timer = setTimeout(() => {
       if (!video) {
         video = document.createElement("video");
@@ -266,6 +280,7 @@ function makeCard(g) {
   card.addEventListener("mouseleave", stop);
   card.addEventListener("focus", () => { S.focusId = g.id; start(); });
   card.addEventListener("blur", stop);
+  card.addEventListener("stopvideo", stop);
 
   const name = document.createElement("div");
   name.className = "name"; name.textContent = g.name;
@@ -288,6 +303,7 @@ function makeCard(g) {
 
 async function play(g) {
   const gamepad = !!window.gpLaunching;   // true si se abrio con el mando
+  stopVideos();                             // que no siga sonando mientras abre el juego
   try {
     toast("Abriendo " + g.name + "…");
     await api("/api/launch", { id: g.id, gamepad });
